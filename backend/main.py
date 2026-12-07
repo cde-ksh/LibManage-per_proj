@@ -1,6 +1,7 @@
 import sys
 from backend.upload_file import get_file, get_destination
 from backend.put_to_respective_folder import put_file
+from backend.memory.memory import add_rule
 
 
 def organize(file_path, destination=None):
@@ -17,6 +18,10 @@ def organize(file_path, destination=None):
 def main():
     file_path = get_file()
     destination = get_destination()
+    if destination is not None:
+        keyword = input("Enter a keyword to remember for this folder (press Enter to skip): ").strip()
+        if keyword:
+            add_rule(keyword, destination)
     moved_file = put_file(file_path, destination)
     print(f"File moved to: {moved_file}")
     return moved_file

@@ -52,7 +52,7 @@ def test_workflow_manual_destination(integrated_env, capsys):
     src = integrated_env["staging"] / "manual_test.pdf"
     shutil.copy(TEST_DATA_DIR / "resume_sample.pdf", src)
 
-    with patch("builtins.input", side_effect=[str(src), "manual_vault"]):
+    with patch("builtins.input", side_effect=[str(src), "manual_vault", ""]):
         main_module.main()
 
     out = capsys.readouterr().out
@@ -60,6 +60,27 @@ def test_workflow_manual_destination(integrated_env, capsys):
     expected_file = integrated_env["base_dir"] / "manual_vault" / "manual_test.pdf"
     assert expected_file.exists()
     assert not src.exists()
+
+
+def test_workflow_manual_destination_saves_keyword_rule(integrated_env, capsys):
+    src1 = integrated_env["staging"] / "TAX_2025.pdf"
+    shutil.copy(TEST_DATA_DIR / "research_report_sample.pdf", src1)
+
+    with patch("builtins.input", side_effect=[str(src1), "tax_docs", "TAX"]):
+        main_module.main()
+
+    expected_dir = integrated_env["base_dir"] / "tax_docs"
+    assert (expected_dir / "TAX_2025.pdf").exists()
+
+    # Subsequent file matching the saved keyword should route automatically without manual destination
+    src2 = integrated_env["staging"] / "TAX_2026.pdf"
+    shutil.copy(TEST_DATA_DIR / "research_report_sample.pdf", src2)
+
+    with patch("builtins.input", side_effect=[str(src2), ""]):
+        main_module.main()
+
+    assert (expected_dir / "TAX_2026.pdf").exists()
+    assert not src2.exists()
 
 
 def test_workflow_automatic_ml_classification(integrated_env, capsys):

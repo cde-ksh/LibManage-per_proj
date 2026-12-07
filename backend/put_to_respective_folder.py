@@ -8,7 +8,8 @@ logger = logging.getLogger(__name__)
 from backend.upload_file import get_file, get_destination
 from backend.classifier.classification import classify_document
 from backend.extractor.text_extractor import extract_text
-from backend.memory.memory import find_rule
+from backend.memory.memory import find_rule, add_rule
+from backend.classifier.classification import predict_document
 
 
 # Dynamic base directory relative to the repository / backend
