@@ -36,3 +36,6 @@ htmlcov/
 # Persisted ML models
 *.joblib
 *.pkl
+
+nomies.json
+token.json

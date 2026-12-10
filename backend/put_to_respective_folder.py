@@ -9,6 +9,7 @@ from backend.upload_file import get_file, get_destination
 from backend.classifier.classification import predict_document
 from backend.extractor.text_extractor import extract_text
 from backend.memory.memory import find_rule, add_rule
+from backend.uploader import upload_to_gdrive
 
 CONFIDENCE_THRESHOLD = 0.15
 
@@ -195,6 +196,16 @@ def put_file(file_path, dest_loca=None, interactive=False):
         str(source),
         str(destination)
     )
+
+    if destination_folder.name == "certificates":
+        try:
+            upload_to_gdrive(destination, folder_name="certificates")
+        except Exception as exc:
+            logger.warning(
+                "Moved locally, but Google Drive upload failed for %s: %s",
+                destination.name,
+                exc,
+            )
 
     return destination
 
