@@ -13,6 +13,19 @@ from backend.memory.memory import find_rule, add_rule
 CONFIDENCE_THRESHOLD = 0.15
 
 
+def _is_confident_prediction(prediction, min_confidence=CONFIDENCE_THRESHOLD):
+    """Accept predictions above threshold or with a clear margin over the runner-up."""
+    confidence = prediction.get("confidence", 0.0)
+    if confidence >= min_confidence:
+        return True
+
+    probs = sorted(prediction.get("probabilities", {}).values(), reverse=True)
+    if len(probs) >= 2 and probs[0] >= 0.075 and probs[0] >= 1.5 * probs[1]:
+        return True
+
+    return False
+
+
 # Dynamic base directory relative to the repository / backend
 BASE_DIR = Path(__file__).resolve().parent / "filemanager"
 
@@ -69,7 +82,7 @@ def get_unique_document(destination_folder, source):
     return destination
 
 
-def put_file(file_path, dest_loca=None):
+def put_file(file_path, dest_loca=None, interactive=False):
     source = Path(file_path)
 
     if not source.is_file():
@@ -108,7 +121,7 @@ def put_file(file_path, dest_loca=None):
 
                     if isinstance(text, str) and text.strip():
                         prediction = predict_document(text)
-                        if prediction["confidence"] >= CONFIDENCE_THRESHOLD:
+                        if _is_confident_prediction(prediction):
                             document_type = prediction["category"]
                         else:
                             document_type = "image"
@@ -130,8 +143,17 @@ def put_file(file_path, dest_loca=None):
                 try:
                     text = extract_text(str(source))
                     prediction = predict_document(text)
-                    if prediction["confidence"] >= CONFIDENCE_THRESHOLD:
+                    if _is_confident_prediction(prediction):
                         document_type = prediction["category"]
+                    elif interactive:
+                        print(f"Low confidence ({prediction['confidence']:.2f}) for '{source.name}'.")
+                        user_destination = get_destination()
+                        if user_destination is not None:
+                            destination_folder = user_destination
+                            add_rule(source.stem, destination_folder)
+                            document_type = None
+                        else:
+                            document_type = "other"
                     else:
                         document_type = "other"
 
@@ -145,10 +167,11 @@ def put_file(file_path, dest_loca=None):
                     )
                     document_type = "other"
 
-            destination_folder = FOLDERS.get(
-                document_type,
-                BASE_DIR / document_type
-            )
+            if document_type is not None:
+                destination_folder = FOLDERS.get(
+                    document_type,
+                    BASE_DIR / document_type
+                )
 
     # Create destination directory if it does not exist
     destination_folder.mkdir(
@@ -182,7 +205,8 @@ if __name__ == "__main__":
 
     moved_file = put_file(
         uploaded_file,
-        destination
+        destination,
+        interactive=True
     )
 
     print(f"File moved successfully to: {moved_file}")

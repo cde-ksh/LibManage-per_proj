@@ -12,7 +12,7 @@ def organize(file_path, destination=None):
     :param destination: Optional explicit destination directory.
     :return: Path to the moved destination file.
     """
-    return put_file(file_path, destination)
+    return put_file(file_path, destination, interactive=True)
 
 
 def main():
@@ -22,7 +22,7 @@ def main():
         keyword = input("Enter a keyword to remember for this folder (press Enter to skip): ").strip()
         if keyword:
             add_rule(keyword, destination)
-    moved_file = put_file(file_path, destination)
+    moved_file = put_file(file_path, destination, interactive=True)
     print(f"File moved to: {moved_file}")
     return moved_file
 

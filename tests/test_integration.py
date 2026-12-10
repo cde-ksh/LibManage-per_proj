@@ -139,3 +139,36 @@ def test_workflow_duplicate_destination_file(integrated_env):
     assert (integrated_env["folders"]["resume"] / "dup_doc.pdf").exists()
     assert moved == integrated_env["folders"]["resume"] / "dup_doc_1.pdf"
     assert moved.exists()
+
+
+def test_workflow_interactive_unknown_prompts_folder_and_saves_rule(integrated_env):
+    src1 = integrated_env["staging"] / "pasta_recipe.txt"
+    src1.write_text("xyzzy qqq unknown gibberish")
+
+    with patch("builtins.input", side_effect=[str(src1), "", "recipes"]):
+        moved1 = main_module.main()
+
+    expected_dir = integrated_env["base_dir"] / "recipes"
+    assert moved1 == expected_dir / "pasta_recipe.txt"
+    assert moved1.exists()
+
+    # Subsequent file with matching stem keyword should route automatically via saved rule
+    src2 = integrated_env["staging"] / "pasta_recipe_v2.txt"
+    src2.write_text("xyzzy qqq unknown gibberish")
+
+    with patch("builtins.input", side_effect=[str(src2), ""]):
+        moved2 = main_module.main()
+
+    assert moved2 == expected_dir / "pasta_recipe_v2.txt"
+    assert moved2.exists()
+
+
+def test_workflow_interactive_unknown_enter_uses_fallback(integrated_env):
+    src = integrated_env["staging"] / "mystery.txt"
+    src.write_text("xyzzy qqq unknown gibberish")
+
+    with patch("builtins.input", side_effect=[str(src), "", ""]):
+        moved = main_module.main()
+
+    assert moved == integrated_env["folders"]["other"] / "mystery.txt"
+    assert moved.exists()

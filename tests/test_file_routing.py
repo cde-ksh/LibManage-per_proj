@@ -331,3 +331,26 @@ def test_uppercase_extensions_routing(routing_env):
     shutil.copy(TEST_DATA_DIR / "multi_file_archive.zip", zip_src)
     zip_dest = put_module.put_file(str(zip_src), None)
     assert zip_dest == routing_env["folders"]["archives"] / "BUNDLE.ZIP"
+
+
+def test_image_noisy_ocr_with_clear_margin_routes_to_category(routing_env):
+    staging = routing_env["staging"]
+    staging.mkdir()
+
+    src = staging / "noisy_cert.jpeg"
+    Image.new("RGB", (100, 100), color="white").save(src)
+
+    with patch.object(put_module, "extract_text", return_value="<> cm CERTIFICATE OF ACHIEVEMENT presented to Student"), \
+         patch.object(
+             put_module,
+             "predict_document",
+             return_value={
+                 "category": "certificate",
+                 "confidence": 0.0841,
+                 "probabilities": {"certificate": 0.0841, "resume": 0.0440, "marksheet": 0.0405},
+             },
+         ):
+        result = put_module.put_file(str(src), None)
+
+    assert result == routing_env["folders"]["certificate"] / "noisy_cert.jpeg"
+    assert result.exists()

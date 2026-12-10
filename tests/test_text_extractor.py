@@ -120,3 +120,18 @@ def test_empty_files_handling():
         empty_file = TEST_DATA_DIR / empty_name
         text = extract_text(str(empty_file))
         assert text == "", f"Expected empty text for {empty_name}, got: {text}"
+
+
+def test_extract_scanned_pdf_ocr(tmp_path):
+    import pymupdf
+
+    scanned_pdf = tmp_path / "scanned_certificate.pdf"
+    with pymupdf.open() as doc:
+        page = doc.new_page(width=800, height=600)
+        page.insert_image(page.rect, filename=str(TEST_DATA_DIR / "certificate_ocr.png"))
+        doc.save(scanned_pdf)
+
+    text = extract_text(str(scanned_pdf))
+    assert isinstance(text, str)
+    text_lower = text.lower()
+    assert any(w in text_lower for w in ["certificate", "achievement", "alex", "morgan", "python"])

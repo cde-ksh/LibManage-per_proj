@@ -20,6 +20,16 @@ def extract_pdf_text(file_path):
     try:
         with pymupdf.open(file_path) as doc:
             text = chr(12).join([page.get_text() for page in doc])
+
+            if not text.strip():
+                ocr_pages = []
+                for page in doc:
+                    pix = page.get_pixmap(dpi=200)
+                    mode = "RGBA" if pix.alpha else "RGB"
+                    with Image.frombytes(mode, [pix.width, pix.height], pix.samples) as img:
+                        ocr_pages.append(pytesseract.image_to_string(img))
+                text = chr(12).join(ocr_pages)
+
         return text
     except Exception as e:
         raise ValueError(f"Failed to extract PDF text from {file_path}: {e}") from e

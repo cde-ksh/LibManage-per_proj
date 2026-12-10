@@ -110,3 +110,44 @@ def test_load_dataset_insufficient_class_examples(tmp_path):
     small_csv.write_text("text,label\nhello world,resume\nfoo bar,invoice\nfoo baz,invoice\n", encoding="utf-8")
     with pytest.raises(ValueError, match="at least 2 training examples"):
         load_dataset(small_csv)
+
+
+def test_model_persistence_saves_and_loads_joblib(tmp_path, monkeypatch):
+    import backend.classifier.classification as clf_mod
+
+    model_file = tmp_path / "test_model.joblib"
+    monkeypatch.setattr(clf_mod, "MODEL_PATH", model_file)
+    monkeypatch.setattr(clf_mod, "_cached_model", None)
+
+    # First call trains and persists to disk
+    first_model = clf_mod.get_model()
+    assert model_file.exists()
+    assert first_model is not None
+
+    # Second call with cleared memory cache should load from joblib without retraining
+    monkeypatch.setattr(clf_mod, "_cached_model", None)
+    monkeypatch.setattr(
+        clf_mod,
+        "train_classifier",
+        lambda *a, **kw: (_ for _ in ()).throw(AssertionError("Should load from joblib instead of retraining")),
+    )
+    loaded_model = clf_mod.get_model()
+    assert list(loaded_model.classes_) == list(first_model.classes_)
+
+
+def test_model_persistence_retrains_when_dataset_newer(tmp_path, monkeypatch):
+    import os
+    import joblib
+    import backend.classifier.classification as clf_mod
+
+    model_file = tmp_path / "stale_model.joblib"
+    joblib.dump("stale_placeholder", model_file)
+    stale_time = clf_mod.DATASET_PATH.stat().st_mtime - 100
+    os.utime(model_file, (stale_time, stale_time))
+
+    monkeypatch.setattr(clf_mod, "MODEL_PATH", model_file)
+    monkeypatch.setattr(clf_mod, "_cached_model", None)
+
+    refreshed_model = clf_mod.get_model()
+    assert hasattr(refreshed_model, "predict")
+    assert model_file.stat().st_mtime >= clf_mod.DATASET_PATH.stat().st_mtime

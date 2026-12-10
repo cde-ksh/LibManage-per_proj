@@ -1,3 +1,4 @@
+import joblib
 import pandas as pd
 from pathlib import Path
 
@@ -14,6 +15,7 @@ from sklearn.metrics import accuracy_score
 
 BASE_DIR = Path(__file__).resolve().parent
 DATASET_PATH = BASE_DIR / "training_data.csv"
+MODEL_PATH = BASE_DIR / "document_classifier.joblib"
 
 _cached_model = None
 
@@ -91,11 +93,27 @@ def train_classifier(dataset_path=DATASET_PATH):
 # LAZY MODEL LOADING
 # --------------------------------------------------
 
+def _is_saved_model_fresh():
+    if not MODEL_PATH.exists():
+        return False
+    if not DATASET_PATH.exists():
+        return True
+    return MODEL_PATH.stat().st_mtime >= DATASET_PATH.stat().st_mtime
+
+
 def get_model():
     global _cached_model
 
     if _cached_model is None:
+        if _is_saved_model_fresh():
+            try:
+                _cached_model = joblib.load(MODEL_PATH)
+                return _cached_model
+            except Exception:
+                pass
+
         _cached_model, _ = train_classifier()
+        joblib.dump(_cached_model, MODEL_PATH)
 
     return _cached_model
 
@@ -164,6 +182,7 @@ def predict_document(text):
 
 if __name__ == "__main__":
     clf, (X_test, y_test) = train_classifier()
+    joblib.dump(clf, MODEL_PATH)
 
     predictions = clf.predict(X_test)
     accuracy = accuracy_score(y_test, predictions)
