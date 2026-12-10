@@ -6,10 +6,11 @@ import logging
 logger = logging.getLogger(__name__)
 
 from backend.upload_file import get_file, get_destination
-from backend.classifier.classification import classify_document
+from backend.classifier.classification import predict_document
 from backend.extractor.text_extractor import extract_text
 from backend.memory.memory import find_rule, add_rule
-from backend.classifier.classification import predict_document
+
+CONFIDENCE_THRESHOLD = 0.15
 
 
 # Dynamic base directory relative to the repository / backend
@@ -58,6 +59,15 @@ ARCHIVE_EXTENSIONS = {
     ".zip", ".tar", ".gz", ".bz2", ".7z", ".rar"
 }
 
+def get_unique_document(destination_folder, source):
+    destination = destination_folder / source.name
+    count = 1
+
+    while destination.exists():
+        destination = destination_folder / f"{source.stem}_{count}{source.suffix}"
+        count += 1
+    return destination
+
 
 def put_file(file_path, dest_loca=None):
     source = Path(file_path)
@@ -70,6 +80,7 @@ def put_file(file_path, dest_loca=None):
     # Priority 1: User-provided destination
     if dest_loca is not None:
         destination_folder = Path(dest_loca)
+        add_rule(source.stem, destination_folder)
 
     else:
         # Priority 2: Previously saved memory rule
@@ -96,7 +107,11 @@ def put_file(file_path, dest_loca=None):
                     text = extract_text(str(source))
 
                     if isinstance(text, str) and text.strip():
-                        document_type = classify_document(text)
+                        prediction = predict_document(text)
+                        if prediction["confidence"] >= CONFIDENCE_THRESHOLD:
+                            document_type = prediction["category"]
+                        else:
+                            document_type = "image"
                     else:
                         document_type = "image"
 
@@ -114,7 +129,11 @@ def put_file(file_path, dest_loca=None):
             else:
                 try:
                     text = extract_text(str(source))
-                    document_type = classify_document(text)
+                    prediction = predict_document(text)
+                    if prediction["confidence"] >= CONFIDENCE_THRESHOLD:
+                        document_type = prediction["category"]
+                    else:
+                        document_type = "other"
 
                 except Exception as exc:
                     logger.warning(
@@ -128,7 +147,7 @@ def put_file(file_path, dest_loca=None):
 
             destination_folder = FOLDERS.get(
                 document_type,
-                OTHER_DIR
+                BASE_DIR / document_type
             )
 
     # Create destination directory if it does not exist
@@ -139,11 +158,14 @@ def put_file(file_path, dest_loca=None):
 
     destination = destination_folder / source.name
 
+
     # Prevent accidental overwriting
     if destination.exists():
-        raise FileExistsError(
-            f"A file with this name already exists: {destination}"
-        )
+        destination = get_unique_document(destination_folder, source)
+        # raise FileExistsError(
+        #     f"A file with this name already exists: {destination}"
+        # )
+    
 
     # Move file safely
     shutil.move(

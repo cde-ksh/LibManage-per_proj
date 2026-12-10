@@ -129,10 +129,13 @@ def test_workflow_duplicate_destination_file(integrated_env):
     with patch("builtins.input", side_effect=[str(src1), ""]):
         main_module.main()
 
-    # Second copy to cause collision
+    # Second copy should auto-rename to dup_doc_1.pdf
     src2 = integrated_env["staging"] / "dup_doc.pdf"
     shutil.copy(TEST_DATA_DIR / "resume_sample.pdf", src2)
 
     with patch("builtins.input", side_effect=[str(src2), ""]):
-        with pytest.raises(FileExistsError):
-            main_module.main()
+        moved = main_module.main()
+
+    assert (integrated_env["folders"]["resume"] / "dup_doc.pdf").exists()
+    assert moved == integrated_env["folders"]["resume"] / "dup_doc_1.pdf"
+    assert moved.exists()

@@ -62,7 +62,7 @@ def load_dataset(dataset_path=DATASET_PATH):
 
 def build_pipeline():
     return Pipeline([
-        ("tfidf", TfidfVectorizer()),
+        ("tfidf", TfidfVectorizer(stop_words='english')),
         ("classifier", LogisticRegression())
     ])
 

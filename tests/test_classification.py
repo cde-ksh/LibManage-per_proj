@@ -1,5 +1,5 @@
 import pytest
-from backend.classifier.classification import classify_document, predict_document, model
+from backend.classifier.classification import classify_document, predict_document, load_dataset, model
 
 
 def test_classify_empty_string():
@@ -69,5 +69,44 @@ def test_report_classification_behavior():
 
 
 def test_known_categories_coverage():
-    expected_categories = {"certificate", "marksheet", "project", "report", "resume"}
-    assert set(model.classes_) == expected_categories
+    core_categories = {"certificate", "marksheet", "project", "report", "resume"}
+    dataset_categories = set(load_dataset()["label"].unique())
+    model_categories = set(model.classes_)
+    assert core_categories.issubset(model_categories)
+    assert model_categories == dataset_categories
+
+
+@pytest.mark.parametrize(
+    "sample_text,expected_category",
+    [
+        ("Tax Invoice Number INV-2026-0451 Bill To Acme Corp Subtotal Tax GST Total Amount Due Payment Terms Net 30", "invoice"),
+        ("Monthly Salary Payslip Employee Name Employee ID Pay Period Basic Pay HRA Allowances Deductions Net Pay", "payslip"),
+        ("Monthly Bank Account Statement Account Number Statement Period Opening Balance Deposits Withdrawals Closing Balance", "bank_statement"),
+        ("Flight E Ticket Itinerary Passenger Name Booking Reference PNR Departure Arrival Gate Terminal Baggage", "travel_itinerary"),
+    ],
+)
+def test_classify_new_categories(sample_text, expected_category):
+    res = predict_document(sample_text)
+    assert res["category"] == expected_category
+    assert res["confidence"] >= 0.15
+
+
+def test_load_dataset_missing_columns(tmp_path):
+    bad_csv = tmp_path / "bad.csv"
+    bad_csv.write_text("content,tag\nhello,resume\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="must contain 'text' and 'label'"):
+        load_dataset(bad_csv)
+
+
+def test_load_dataset_empty_records(tmp_path):
+    empty_csv = tmp_path / "empty.csv"
+    empty_csv.write_text("text,label\n   ,  \n", encoding="utf-8")
+    with pytest.raises(ValueError, match="contains no valid records"):
+        load_dataset(empty_csv)
+
+
+def test_load_dataset_insufficient_class_examples(tmp_path):
+    small_csv = tmp_path / "small.csv"
+    small_csv.write_text("text,label\nhello world,resume\nfoo bar,invoice\nfoo baz,invoice\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="at least 2 training examples"):
+        load_dataset(small_csv)

@@ -187,19 +187,22 @@ def test_duplicate_filename_protection(routing_env):
 
     src1 = staging / "candidate.pdf"
     shutil.copy(TEST_DATA_DIR / "resume_sample.pdf", src1)
-    put_module.put_file(str(src1), None)
+    res1 = put_module.put_file(str(src1), None)
 
     src2 = staging / "candidate.pdf"
     shutil.copy(TEST_DATA_DIR / "resume_sample.pdf", src2)
+    res2 = put_module.put_file(str(src2), None)
 
-    with pytest.raises(
-        FileExistsError,
-        match="A file with this name already exists"
-    ):
-        put_module.put_file(str(src2), None)
+    src3 = staging / "candidate.pdf"
+    shutil.copy(TEST_DATA_DIR / "resume_sample.pdf", src3)
+    res3 = put_module.put_file(str(src3), None)
 
-    dest_file = routing_env["folders"]["resume"] / "candidate.pdf"
-    assert dest_file.exists()
+    assert res1 == routing_env["folders"]["resume"] / "candidate.pdf"
+    assert res2 == routing_env["folders"]["resume"] / "candidate_1.pdf"
+    assert res3 == routing_env["folders"]["resume"] / "candidate_2.pdf"
+    assert res1.exists()
+    assert res2.exists()
+    assert res3.exists()
 
 
 def test_missing_source_file_raises(routing_env):
@@ -225,3 +228,106 @@ def test_destination_directory_creation_on_the_fly(routing_env):
 
     assert non_existent_folder.exists()
     assert result.exists()
+
+
+def test_priority_1_explicit_destination_auto_saves_rule(routing_env):
+    staging = routing_env["staging"]
+    staging.mkdir()
+
+    src1 = staging / "ProjectAlpha.pdf"
+    shutil.copy(TEST_DATA_DIR / "resume_sample.pdf", src1)
+    explicit_dest = routing_env["base_dir"] / "alpha_folder"
+
+    put_module.put_file(str(src1), explicit_dest)
+    assert memory_module.find_rule("ProjectAlpha_v2.pdf") == str(explicit_dest)
+
+    src2 = staging / "ProjectAlpha_v2.pdf"
+    shutil.copy(TEST_DATA_DIR / "resume_sample.pdf", src2)
+    result2 = put_module.put_file(str(src2), None)
+
+    assert result2 == explicit_dest / "ProjectAlpha_v2.pdf"
+    assert result2.exists()
+
+
+def test_image_low_confidence_routes_to_images(routing_env):
+    staging = routing_env["staging"]
+    staging.mkdir()
+
+    src = staging / "ambiguous_scan.png"
+    Image.new("RGB", (100, 100), color="white").save(src)
+
+    with patch.object(put_module, "extract_text", return_value="hello world random text"), \
+         patch.object(put_module, "predict_document", return_value={"category": "marksheet", "confidence": 0.04, "probabilities": {}}):
+        result = put_module.put_file(str(src), None)
+
+    assert result == routing_env["folders"]["image"] / "ambiguous_scan.png"
+    assert result.exists()
+
+
+def test_document_low_confidence_routes_to_other(routing_env):
+    staging = routing_env["staging"]
+    staging.mkdir()
+
+    src = staging / "random_note.txt"
+    src.write_text("xyzzy foo bar baz")
+
+    with patch.object(put_module, "predict_document", return_value={"category": "invoice", "confidence": 0.05, "probabilities": {}}):
+        result = put_module.put_file(str(src), None)
+
+    assert result == routing_env["folders"]["other"] / "random_note.txt"
+    assert result.exists()
+
+
+def test_new_category_creates_dynamic_folder(routing_env):
+    staging = routing_env["staging"]
+    staging.mkdir()
+
+    src = staging / "vendor_bill.txt"
+    src.write_text(
+        "Tax Invoice Number INV-2026-0451 Bill To Acme Corp Subtotal Tax GST "
+        "Total Amount Due Payment Terms Net 30"
+    )
+
+    result = put_module.put_file(str(src), None)
+
+    assert result == routing_env["base_dir"] / "invoice" / "vendor_bill.txt"
+    assert result.exists()
+    assert not src.exists()
+
+
+def test_corrupted_image_logs_warning_and_routes_to_images(routing_env, caplog):
+    staging = routing_env["staging"]
+    staging.mkdir()
+
+    src = staging / "broken.png"
+    shutil.copy(TEST_DATA_DIR / "corrupted.png", src)
+
+    with caplog.at_level("WARNING"):
+        result = put_module.put_file(str(src), None)
+
+    assert result == routing_env["folders"]["image"] / "broken.png"
+    assert result.exists()
+    assert "Could not extract text from image broken.png" in caplog.text
+
+
+def test_directory_source_raises_file_not_found(routing_env):
+    staging = routing_env["staging"]
+    staging.mkdir()
+
+    with pytest.raises(FileNotFoundError, match="File does not exist"):
+        put_module.put_file(str(staging), None)
+
+
+def test_uppercase_extensions_routing(routing_env):
+    staging = routing_env["staging"]
+    staging.mkdir()
+
+    pptx_src = staging / "DECK.PPTX"
+    shutil.copy(TEST_DATA_DIR / "resume_sample.pptx", pptx_src)
+    pptx_dest = put_module.put_file(str(pptx_src), None)
+    assert pptx_dest == routing_env["folders"]["presentation"] / "DECK.PPTX"
+
+    zip_src = staging / "BUNDLE.ZIP"
+    shutil.copy(TEST_DATA_DIR / "multi_file_archive.zip", zip_src)
+    zip_dest = put_module.put_file(str(zip_src), None)
+    assert zip_dest == routing_env["folders"]["archives"] / "BUNDLE.ZIP"
