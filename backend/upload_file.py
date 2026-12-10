@@ -1,7 +1,7 @@
 from pathlib import Path
 
-# Dynamic base directory relative to the repository / backend
-BASE_DIR = Path(__file__).resolve().parent / "filemanager"
+# FileManager base directory on Desktop
+BASE_DIR = Path.home() / "Desktop" / "FileManager"
 
 def get_file():
     file = Path(input("Import your file: ").strip()).expanduser()

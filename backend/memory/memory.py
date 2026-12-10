@@ -5,7 +5,7 @@ PROJECT_DIR = Path(__file__).resolve().parents[2]
 # Root-level rules.json is the single canonical source of truth for memory rules
 MEMORY_FILE = PROJECT_DIR / "rules.json"
 EXAMPLE_FILE = PROJECT_DIR / "rules.json.example"
-FILE_MANAGER_DIRECTORY = PROJECT_DIR / "backend" / "filemanager"
+FILE_MANAGER_DIRECTORY = Path.home() / "Desktop" / "FileManager"
 
 
 def init_rules_if_missing():

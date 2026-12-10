@@ -26,8 +26,8 @@ def _is_confident_prediction(prediction, min_confidence=CONFIDENCE_THRESHOLD):
     return False
 
 
-# Dynamic base directory relative to the repository / backend
-BASE_DIR = Path(__file__).resolve().parent / "filemanager"
+# FileManager base directory on Desktop
+BASE_DIR = Path.home() / "Desktop" / "FileManager"
 
 RESUME_DIR = BASE_DIR / "resume"
 IMAGES_DIR = BASE_DIR / "images"

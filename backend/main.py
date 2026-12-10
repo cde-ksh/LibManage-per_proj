@@ -12,7 +12,7 @@ def organize(file_path, destination=None):
     :param destination: Optional explicit destination directory.
     :return: Path to the moved destination file.
     """
-    return put_file(file_path, destination, interactive=True)
+    return put_file(file_path, destination)
 
 
 def main():

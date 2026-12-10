@@ -11,7 +11,7 @@ logging.basicConfig(
 )
 logger = logging.getLogger(__name__)
 
-DEFAULT_WATCH_DIR = Path.home() / "Desktop" / "LibManage_Inbox"
+DEFAULT_WATCH_DIR = Path.home() / "Desktop" / "4D_Pocket"
 IGNORED_SUFFIXES = {".crdownload", ".part", ".download", ".tmp"}
 
 
