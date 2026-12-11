@@ -1,207 +1,194 @@
-# LibManage V1.0.0 — Intelligent Document Organizer
+# LibManage — Automated Local Document Organizer
 
-LibManage is an automated, intelligent document management and organization utility designed to sort local incoming files into structured directories. It combines explicit user overrides, persistent memory rules, file-extension dispatching, multi-format text extraction, optical character recognition (OCR), and machine-learning text classification.
-
----
-
-## 1. Project Overview
-
-Manual file sorting is repetitive, error-prone, and inconsistent. LibManage automates file intake and organization through a multi-tier routing pipeline:
-- Respects explicit user destination overrides when provided.
-- Remembers user keyword preferences via a persistent memory rules file.
-- Directs images, presentations, and archives straight to dedicated folders.
-- Ingests text documents, extracts plain text from multiple container formats, and applies machine-learning classification.
-- Protects files against accidental data overwrite and falls back safely to an `other/` directory when documents are unsupported or corrupted.
+LibManage is an automated local file organizer for macOS and Python environments. It routes incoming files into structured folders under `~/Desktop/FileManager` using user-defined keyword rules, file extensions, text extraction, OCR, and statistical text classification—plus optional automatic Google Drive backup for certificates.
 
 ---
 
-## 2. Features
+## 1. Program Flow Diagram
 
-- **Local File Organization**: Automatically ingests files and moves them into organized category subdirectories.
-- **User-Specified Destination**: Prioritizes manual destination input when specified by the user.
-- **Memory-Based Keyword Routing**: Substring, case-insensitive keyword rules stored in `rules.json` override automatic classification.
-- **Extension-Based Routing**:
-  - Images (`.png`, `.jpg`, `.jpeg`, `.webp`, `.bmp`, `.tiff`, `.gif`) $\rightarrow$ `images/`
-  - Presentations (`.pptx`, `.ppt`) $\rightarrow$ `presentations/`
-  - Archives (`.zip`, `.tar`, `.gz`, `.bz2`, `.7z`, `.rar`) $\rightarrow$ `archives/`
-- **Machine Learning Classification**: TF-IDF n-gram vectorizer with balanced Logistic Regression classifying text documents into `resume/`, `certificates/`, `marksheets/`, `reports/`, and `projects/`.
-- **Multi-Format Text Extraction**:
-  - **PDF**: Multi-page text extraction via PyMuPDF.
-  - **DOCX / DOC**: Conversion via Pandoc with a native `python-docx` fallback.
-  - **PPTX**: Text extraction across slides, shapes, text frames, and tables via `python-pptx`.
-  - **CSV & TXT**: Plain-text parsing with UTF-8 encoding support.
-- **Image OCR**: Extracts readable text from images using Tesseract OCR and Pillow.
-- **Duplicate Filename Collision Protection**: Strictly raises `FileExistsError` to prevent overwriting existing files at the destination.
-- **Failure Logging and Safe Fallback**: Unextractable, unsupported, or corrupted files log a warning and fall back safely to `other/`.
-
----
-
-## 3. Technology Stack
-
-- **Language**: Python 3.10+ (Verified on Python 3.13)
-- **Machine Learning**: `scikit-learn`, `pandas`
-- **Document Processing**: `PyMuPDF`, `python-docx`, `python-pptx`, `pypandoc`
-- **Computer Vision & OCR**: `Pillow`, `pytesseract`
-- **Testing**: `pytest`
-- **External Binaries**: `pandoc`, `tesseract`
-
----
-
-## 4. Project Structure
-
-```
-LibManage/
-├── backend/
-│   ├── classifier/
-│   │   ├── classification.py          # TF-IDF + Logistic Regression pipeline
-│   │   └── training_data.csv          # Labeled training dataset (120 records)
-│   ├── extractor/
-│   │   └── text_extractor.py          # PDF, DOCX, PPTX, OCR, CSV extractors
-│   ├── filemanager/                   # Destination storage directories
-│   ├── memory/
-│   │   └── memory.py                  # Memory rule management & search
-│   ├── main.py                        # Programmatic & CLI entry point
-│   ├── put_to_respective_folder.py    # Hierarchical routing engine
-│   └── upload_file.py                 # File ingestion & path validation
-├── tests/
-│   ├── generate_test_data.py          # Synthetic document generation
-│   ├── test_classification.py         # Classifier unit tests
-│   ├── test_file_routing.py           # Priority routing & safety tests
-│   ├── test_integration.py            # End-to-end integration tests
-│   ├── test_memory.py                 # Memory persistence tests
-│   ├── test_text_extractor.py         # Extraction and OCR tests
-│   └── test_upload_file.py            # CLI input validation tests
-├── .gitignore                         # Excludes user files, test data, and caches
-├── README.md                          # Project documentation
-├── requirements.txt                   # Production dependencies
-├── requirements-dev.txt               # Development & testing dependencies
-├── rules.json.example                 # Distributable template for memory rules
-└── rules.json                         # Local user memory configuration (git-ignored)
+```mermaid
+flowchart TD
+    A["Input File (CLI / organize API / Desktop 4D_Pocket Watcher)"] --> B{"Explicit Destination Provided?"}
+    B -- Yes --> C["Save rule: add_rule(stem or keyword, dest)"]
+    C --> M["Check Duplicate Filename: get_unique_document()"]
+    B -- No --> D{"Memory Rule Match? find_rule(filename)"}
+    D -- Yes --> M
+    D -- No --> E{"Extension Check"}
+    E -- ".pptx / .ppt" --> F["Route to presentations/"]
+    E -- ".zip / .tar / .gz / .bz2 / .7z / .rar" --> G["Route to archives/"]
+    E -- ".png / .jpg / .jpeg / .webp / .bmp / .tiff / .gif" --> H["Extract OCR Text: extract_img_text()"]
+    H --> I{"Text Found & Confident? _is_confident_prediction()"}
+    I -- Yes --> K["Route to predicted category folder"]
+    I -- No --> J["Route to images/"]
+    E -- ".pdf / .docx / .doc / .csv / .txt" --> L["Extract Text: extract_text() (with OCR fallback for scanned PDFs)"]
+    L --> N{"Confident Prediction? _is_confident_prediction()"}
+    N -- Yes --> K
+    N -- No --> O{"Interactive CLI Mode?"}
+    O -- Yes --> P["Prompt user for folder & save rule"]
+    O -- No --> Q["Fallback to other/"]
+    F --> M
+    G --> M
+    J --> M
+    K --> M
+    P --> M
+    Q --> M
+    M --> R["Move file to ~/Desktop/FileManager/<category>/"]
+    R --> S{"Destination folder == certificates?"}
+    S -- Yes --> T["Upload to Google Drive: upload_to_gdrive()"]
+    S -- No --> U["Done"]
+    T --> U
 ```
 
 ---
 
-## 5. System Requirements
+## 2. High-Level Execution Flow
 
-- **Python**: Version 3.10 to 3.13
-- **Pandoc**: Document conversion utility (version 3.0+)
-- **Tesseract OCR**: Optical character recognition engine (version 5.0+)
-
-### System Package Installation
-
-**On macOS (using Homebrew):**
-```bash
-brew install pandoc tesseract
-```
-
-**On Linux (Ubuntu / Debian):**
-```bash
-sudo apt-get update
-sudo apt-get install -y pandoc tesseract-ocr
-```
+- **Step 1 — Intake**: A file enters either through the interactive CLI (`backend.main`), the programmatic `organize()` function, or the background Desktop folder watcher (`watch_folder.py` watching `~/Desktop/4D_Pocket`).
+- **Step 2 — Priority 1 (Manual Destination)**: If a destination is explicitly provided, LibManage moves the file there and remembers the rule in `rules.json`.
+- **Step 3 — Priority 2 (Memory Lookup)**: `find_rule()` checks if any saved keyword in `rules.json` is a case-insensitive substring of the filename.
+- **Step 4 — Priority 3 & 4 (Extension Routing)**: Presentations (`.pptx`, `.ppt`) go directly to `presentations/`, and archives (`.zip`, `.tar`, `.gz`, `.bz2`, `.7z`, `.rar`) go directly to `archives/`.
+- **Step 5 — Priority 5 (Image OCR + Classification)**: Images are scanned with Tesseract OCR. If readable text produces a confident prediction, the image is routed to that document category (e.g., `certificates/`); otherwise it goes to `images/`.
+- **Step 6 — Priority 6 (Document Text Extraction + Classification)**: Supported documents (`.pdf`, `.docx`, `.doc`, `.csv`, `.txt`) have text extracted (with automatic 200-DPI OCR fallback for scanned PDFs) and are classified across 30 categories using TF-IDF + Logistic Regression. Low-confidence or unreadable files fall back to `other/` (or prompt the user in interactive CLI mode).
+- **Step 7 — Collision-Safe Move**: `get_unique_document()` auto-renames duplicates (`file_1.pdf`, `file_2.pdf`) so existing files are never overwritten, then moves the file into `~/Desktop/FileManager/<category>/`.
+- **Step 8 — Google Drive Sync (Certificates)**: Whenever a file lands in `certificates/`, `upload_to_gdrive()` uploads a copy to the configured Google Drive folder.
 
 ---
 
-## 6. Installation
+## 3. Project Components
 
-1. **Clone the repository:**
-   ```bash
-   git clone <repository_url>
-   cd LibManage
-   ```
-
-2. **Create and activate a virtual environment:**
-   ```bash
-   python3 -m venv venv
-   source venv/bin/activate
-   ```
-
-3. **Upgrade pip and install production dependencies:**
-   ```bash
-   python -m pip install --upgrade pip
-   python -m pip install -r requirements.txt
-   ```
-
-4. **Install development/testing dependencies (optional, for running tests):**
-   ```bash
-   python -m pip install -r requirements-dev.txt
-   ```
-
-5. **Initialize memory rules configuration:**
-   If `rules.json` does not exist at the project root, copy the template:
-   ```bash
-   cp rules.json.example rules.json
-   ```
-   *(If not manually initialized, LibManage will automatically create it from `rules.json.example` on first execution).*
+- **`watch_folder.py`** — Polls `~/Desktop/4D_Pocket` in the background, waits for newly dropped files to finish copying, skips hidden/temporary files, and calls `organize()`.
+- **`backend/main.py`** — Main application entry point providing both the interactive terminal CLI (`main()`) and the programmatic API (`organize()`).
+- **`backend/upload_file.py`** — Handles interactive terminal prompts for selecting a source file and optional destination folder under `~/Desktop/FileManager`.
+- **`backend/put_to_respective_folder.py`** — Core routing orchestrator implementing the 6-level priority waterfall, confidence gating, dynamic category folder creation, duplicate filename auto-renaming, and the Google Drive hook.
+- **`backend/memory/memory.py`** — Manages persistent keyword-to-folder rules stored in root `rules.json` (bootstrapped safely from `rules.json.example`).
+- **`backend/extractor/text_extractor.py`** — Extracts text from PDFs (embedded text + scanned PDF OCR fallback), DOCX/DOC, PPTX, images (OCR), and CSV/TXT files.
+- **`backend/classifier/classification.py`** — Loads and validates `training_data.csv`, trains/caches the TF-IDF + Logistic Regression pipeline in `document_classifier.joblib`, and returns category predictions with probability scores.
+- **`backend/classifier/training_data.csv`** — Labeled dataset containing 633 training examples across 30 document categories.
+- **`backend/uploader.py`** — Authenticates with the Google Drive v3 API using `nomies.json` and `token.json` and uploads certificate files to the target Drive folder.
 
 ---
 
-## 7. Running the Application
+## 4. Complete Function Reference
 
-### Interactive CLI Mode
-Run the intake workflow from the repository root:
-```bash
-python -m backend.main
-```
-You will be prompted to enter the path of the file to import and an optional target destination:
-```
-Import your file: /path/to/invoice.pdf
-Enter your destination (press Enter to skip):
-File moved to: /Users/.../backend/filemanager/other/invoice.pdf
-```
+### `watch_folder.py`
+- **`is_ready_file(path)`**: Returns `True` only if `path` is a regular file, does not start with `.` (skips `.DS_Store`), and does not end with a partial-download extension (`.crdownload`, `.part`, `.download`, `.tmp`).
+- **`wait_until_stable(path, delay=0.2)`**: Checks the file size before and after a short `0.2s` pause so files still being copied by macOS Finder are not moved prematurely.
+- **`process_inbox(watch_dir)`**: Iterates through `watch_dir`, filters with `is_ready_file()` and `wait_until_stable()`, calls `organize(item)` on each ready file, logs results, and returns moved paths.
+- **`watch(watch_dir=DEFAULT_WATCH_DIR, poll_interval=2.0)`**: Creates `~/Desktop/4D_Pocket` if missing and runs `process_inbox()` in a loop every `poll_interval` seconds until `Ctrl+C`.
+- **`main()`**: Parses optional `--watch-dir` and `--interval` CLI flags and starts `watch()`.
 
-### Programmatic Python API
-LibManage provides a clean Python function for embedding into other scripts:
-```python
-from backend.main import organize
+### `backend/main.py`
+- **`organize(file_path, destination=None)`**: Non-interactive programmatic entry point that delegates directly to `put_file(file_path, destination)` (`interactive=False`).
+- **`main()`**: Interactive CLI entry point; calls `get_file()` and `get_destination()`, optionally prompts for a keyword to save via `add_rule()`, and runs `put_file(..., interactive=True)`.
 
-# Automatic routing (Memory -> Extension -> ML Classifier -> other/)
-moved_path = organize("samples/resume.pdf")
-print(f"File moved to: {moved_path}")
+### `backend/upload_file.py`
+- **`get_file()`**: Prompts the user for a file path in the terminal, expands `~`, verifies the file exists, and returns a `Path` (or raises `FileNotFoundError`).
+- **`get_destination()`**: Prompts the user for a destination subfolder name under `~/Desktop/FileManager`; returns `None` if skipped, or creates and returns the `Path`.
 
-# Explicit destination override
-custom_path = organize("samples/notes.docx", destination="my_custom_folder")
-print(f"File moved to: {custom_path}")
-```
+### `backend/memory/memory.py`
+- **`init_rules_if_missing()`**: Safely creates root `rules.json` from `rules.json.example` on fresh setups if `rules.json` does not exist yet (never overwrites existing rules).
+- **`load_rules(rules_file=None)`**: Loads JSON rules from root `rules.json` (or a custom path); returns `{"rules": []}` if the file is missing.
+- **`add_rule(keyword, destination, rules_file=None)`**: Appends a new `{keyword, destination}` rule to `rules.json` while preventing case-insensitive duplicate keywords.
+- **`find_rule(keyword, rules_file=None)`**: Checks whether any saved rule's keyword appears (case-insensitively) inside the given filename and returns its saved destination path or `None`.
 
----
+### `backend/extractor/text_extractor.py`
+- **`extract_pdf_text(file_path)`**: Opens PDFs with PyMuPDF (`fitz`) to extract embedded text; if empty (`not text.strip()`), renders each page at 200 DPI and runs Tesseract OCR.
+- **`extract_docx_text(file_path)`**: Extracts plain text from `.docx`/`.doc` files using `pypandoc`, with automatic fallback to `python-docx` paragraph extraction if Pandoc fails.
+- **`extract_img_text(file_path)`**: Opens an image safely with Pillow (`with Image.open(...)`) and extracts text via `pytesseract.image_to_string()`.
+- **`extract_pptx_text(file_path)`**: Reads text frames and table cells across all slides in a `.pptx` presentation using `python-pptx`.
+- **`extract_plain_text(file_path)`**: Reads `.csv` and `.txt` files directly as UTF-8 text (ignoring decode errors).
+- **`extract_text(file_path)`**: Dispatcher that checks file existence, handles 0-byte empty files cleanly (`""`), routes by extension to the appropriate extractor, and raises `ValueError` for unsupported types.
 
-## 8. Memory Rules Configuration
+### `backend/classifier/classification.py`
+- **`load_dataset(dataset_path=DATASET_PATH)`**: Reads `training_data.csv`, validates `text` and `label` columns, strips whitespace, drops empty rows, and enforces at least 2 samples per category.
+- **`build_pipeline()`**: Constructs the `scikit-learn` `Pipeline` combining `TfidfVectorizer(stop_words='english')` and `LogisticRegression()`.
+- **`train_classifier(dataset_path=DATASET_PATH)`**: Splits the dataset 80/20 (stratified, `random_state=42`), fits the pipeline, and returns `(clf, (X_test, y_test))`.
+- **`_is_saved_model_fresh()`**: Returns `True` if `document_classifier.joblib` exists and its modification time is at least as recent as `training_data.csv`.
+- **`get_model()`**: Lazily loads the cached model from memory or `document_classifier.joblib`; automatically retrains and saves a fresh `.joblib` file if missing, corrupted, or older than `training_data.csv`.
+- **`__getattr__(name)`**: Supports lazy `module.model` attribute access by calling `get_model()`.
+- **`classify_document(text)`**: Returns the predicted category string for non-empty text, or `"other"` for empty/non-string input.
+- **`predict_document(text)`**: Returns a dictionary with `"category"`, `"confidence"` (top probability rounded to 4 decimals), and `"probabilities"` (full class probability map).
 
-LibManage allows you to define keyword rules that take precedence over the machine learning classifier.
+### `backend/put_to_respective_folder.py`
+- **`_is_confident_prediction(prediction, min_confidence=CONFIDENCE_THRESHOLD)`**: Accepts a prediction if `confidence >= 0.15`, or if the top probability is `>= 0.075` and at least `1.5x` the second-highest probability (handles noisy OCR across 30 classes).
+- **`get_unique_document(destination_folder, source)`**: Generates `{stem}_{count}{suffix}` (`_1`, `_2`, ...) whenever a file with the same name already exists in `destination_folder`.
+- **`put_file(file_path, dest_loca=None, interactive=False)`**: Executes the 6-level routing waterfall, creates the destination folder if needed, resolves filename collisions, moves the file via `shutil.move()`, and triggers `upload_to_gdrive()` if the file landed in `certificates/`.
 
-### How It Works
-- Rules are stored in `rules.json` at the project root.
-- Matching is **case-insensitive** and searches for **substrings** within the filename.
-  - *Example*: A rule with keyword `"DBMS"` will match `dbms_lecture_4.pdf`, `Unit3_DBMS_Notes.docx`, and `Advanced_DBMS.pptx`.
-- Matches route directly to the specified destination directory without triggering text extraction or ML classification.
-
-### Template & Local User State
-- [`rules.json.example`](rules.json.example): The distributable template tracked in Git.
-- [`rules.json`](rules.json): The active runtime configuration file containing local paths. It is excluded by `.gitignore` to protect personal directory structures from accidental commits.
-
----
-
-## 9. Testing
-
-Run the automated test suite using `pytest`:
-
-```bash
-python -m pytest tests/ -v
-```
-
-To run a specific test suite:
-```bash
-python -m pytest tests/test_file_routing.py -v
-python -m pytest tests/test_classification.py -v
-python -m pytest tests/test_text_extractor.py -v
-```
+### `backend/uploader.py`
+- **`get_drive_service()`**: Loads `token.json`, refreshes expired OAuth tokens automatically, or runs the browser OAuth flow using `nomies.json` on first setup, then returns a Google Drive v3 client.
+- **`get_or_create_folder(service, folder_name)`**: Searches Google Drive for an existing non-trashed folder matching `folder_name`, or creates it and returns its Drive folder ID.
+- **`upload_to_gdrive(file_path, folder_name="certificates", folder_id=CERTIFICATES_FOLDER_ID)`**: Uploads the local file into the target Google Drive folder using resumable `MediaFileUpload` and returns the created Drive file ID.
 
 ---
 
-## 10. Current Limitations (V1.0.0)
+## 5. Supported Formats & Categories
 
-- **Classifier Categories**: The machine learning model is trained on five document categories: `resume`, `certificate`, `marksheet`, `project`, and `report`.
-- **Unrecognized Document Fallback**: Unrecognized document types (such as invoices, letters, or study notes) without explicit memory rules or extensions will route to `other/` or one of the trained categories based on closest vocabulary features.
-- **Real-World Calibration**: Classification accuracy is established on synthetic and verified sample documents; large-scale noisy real-world document evaluations are planned for subsequent releases.
-- **Scope**: Cloud storage synchronization (e.g. Google Drive), web dashboards, and frontend interfaces are outside the scope of V1.
+- **Document Formats**: `.pdf` (embedded text + scanned OCR), `.docx`, `.doc`, `.csv`, `.txt`
+- **Image Formats (OCR)**: `.png`, `.jpg`, `.jpeg`, `.webp`, `.bmp`, `.tiff`, `.gif`
+- **Direct Extension Formats**: `.pptx`, `.ppt` $\rightarrow$ `presentations/`; `.zip`, `.tar`, `.gz`, `.bz2`, `.7z`, `.rar` $\rightarrow$ `archives/`
+- **30 Classifier Categories**:
+  - Original 5: `resume`, `certificate`, `project`, `marksheet`, `report`
+  - Expanded 25: `assignment`, `bank_statement`, `contract`, `ebook`, `form`, `id_document`, `insurance_policy`, `invoice`, `legal_notice`, `letter`, `manual`, `medical_record`, `meeting_minutes`, `notes`, `offer_letter`, `payslip`, `presentation`, `proposal`, `question_paper`, `receipt`, `research_paper`, `spreadsheet`, `syllabus`, `tax_document`, `travel_itinerary`
+
+---
+
+## 6. Installation & System Requirements
+
+- **System Dependencies (macOS)**:
+  ```bash
+  brew install pandoc tesseract
+  ```
+- **Python Environment**:
+  ```bash
+  python3 -m venv venv
+  source venv/bin/activate
+  python -m pip install --upgrade pip
+  python -m pip install -r requirements.txt
+  ```
+- **Development / Testing Dependencies**:
+  ```bash
+  python -m pip install -r requirements-dev.txt
+  ```
+- **Memory Rules Setup (Optional)**:
+  - Root `rules.json` is auto-created from `rules.json.example` on first run if missing.
+
+---
+
+## 7. Running the Program
+
+- **Desktop Folder Watcher (`~/Desktop/4D_Pocket` $\rightarrow$ `~/Desktop/FileManager`)**:
+  ```bash
+  ./venv/bin/python -m watch_folder
+  ```
+- **Interactive CLI**:
+  ```bash
+  ./venv/bin/python -m backend.main
+  ```
+- **Programmatic Python API**:
+  ```python
+  from backend.main import organize
+
+  moved_path = organize("/path/to/document.pdf")
+  print(f"Moved to: {moved_path}")
+  ```
+- **Google Drive First-Time Auth** (requires your OAuth client JSON at `nomies.json`):
+  ```bash
+  ./venv/bin/python -c "from backend.uploader import get_drive_service; get_drive_service()"
+  ```
+
+---
+
+## 8. Testing
+
+- **Run the Full Test Suite (86 tests)**:
+  ```bash
+  ./venv/bin/python -m pytest tests/ -v
+  ```
+- **Test Modules**:
+  - `tests/test_classification.py` — Dataset validation, 30-category coverage, `.joblib` persistence, and prediction checks.
+  - `tests/test_file_routing.py` — 6-level routing priority, confidence gating, noisy OCR margin, dynamic folders, and duplicate renaming.
+  - `tests/test_integration.py` — End-to-end `main()` and `organize()` workflows.
+  - `tests/test_memory.py` — `rules.json` loading, duplicate prevention, case-insensitive matching, and template bootstrapping.
+  - `tests/test_text_extractor.py` — PDF, scanned PDF OCR, DOCX, PPTX, PNG/JPEG/WEBP/GIF OCR, CSV, and empty/corrupted files.
+  - `tests/test_upload_file.py` — CLI input validation and destination creation.
+  - `tests/test_watch_folder.py` — `4D_Pocket` inbox polling and ignored temporary/hidden file handling.
