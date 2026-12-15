@@ -27,6 +27,26 @@ def _is_confident_prediction(prediction, min_confidence=CONFIDENCE_THRESHOLD):
     return False
 
 
+def _looks_like_research_paper(text: str) -> bool:
+    """Detect academic/research papers when full-text length dilutes TF-IDF confidence."""
+    lowered = text.lower()
+    if "abstract" not in lowered:
+        return False
+    markers = (
+        "introduction",
+        "related work",
+        "references",
+        "et al.",
+        "arxiv",
+        "doi:",
+        "proceedings",
+        "experiments",
+        "bibliography",
+    )
+    hits = sum(1 for marker in markers if marker in lowered)
+    return hits >= 2
+
+
 # FileManager base directory on Desktop
 BASE_DIR = Path.home() / "Desktop" / "FileManager"
 
@@ -149,6 +169,8 @@ def put_file(file_path, dest_loca=None, interactive=False):
                     prediction = predict_document(text)
                     if _is_confident_prediction(prediction):
                         document_type = prediction["category"]
+                    elif _looks_like_research_paper(text):
+                        document_type = "research_paper"
                     elif interactive:
                         print(f"Low confidence ({prediction['confidence']:.2f}) for '{source.name}'.")
                         user_destination = get_destination()

@@ -354,3 +354,26 @@ def test_image_noisy_ocr_with_clear_margin_routes_to_category(routing_env):
 
     assert result == routing_env["folders"]["certificate"] / "noisy_cert.jpeg"
     assert result.exists()
+
+
+def test_long_research_paper_with_diluted_confidence_routes_to_research_papers(routing_env):
+    staging = routing_env["staging"]
+    staging.mkdir()
+
+    src = staging / "word2vec_paper.txt"
+    src.write_text(
+        "Efficient Estimation of Word Representations in Vector Space\n"
+        "Abstract\nWe propose two novel model architectures for computing continuous vector "
+        "representations of words from very large data sets.\n"
+        "1 Introduction\n2 Related Work\n3 Experiments\nReferences\nMikolov et al."
+    )
+
+    with patch.object(
+        put_module,
+        "predict_document",
+        return_value={"category": "research_paper", "confidence": 0.06, "probabilities": {"research_paper": 0.06, "report": 0.05}},
+    ):
+        result = put_module.put_file(str(src), None)
+
+    assert result == routing_env["base_dir"] / "research_papers" / "word2vec_paper.txt"
+    assert result.exists()
