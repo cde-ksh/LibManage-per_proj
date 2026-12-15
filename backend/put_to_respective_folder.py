@@ -37,6 +37,7 @@ MARKSHEET_DIR = BASE_DIR / "marksheets"
 PROJECT_DIR = BASE_DIR / "projects"
 PRESENTATION_DIR = BASE_DIR / "presentations"
 REPORT_DIR = BASE_DIR / "reports"
+RESEARCH_PAPER_DIR = BASE_DIR / "research_papers"
 ARCHIVE_DIR = BASE_DIR / "archives"
 OTHER_DIR = BASE_DIR / "other"
 
@@ -55,6 +56,8 @@ FOLDERS = {
     "presentations": PRESENTATION_DIR,
     "report": REPORT_DIR,
     "reports": REPORT_DIR,
+    "research_paper": RESEARCH_PAPER_DIR,
+    "research_papers": RESEARCH_PAPER_DIR,
     "archive": ARCHIVE_DIR,
     "archives": ARCHIVE_DIR,
     "other": OTHER_DIR
